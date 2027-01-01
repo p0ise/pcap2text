@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 # coding:utf-8
 import argparse
-import os
-from tempfile import NamedTemporaryFile
+import subprocess
+import sys
 
 BOOT_KEYBOARD_MAP = {
     0x00: (None, None),                         # Reserved (no event indicated)
@@ -275,17 +275,22 @@ def main():
     args = parser.parse_args()
 
     # 通过tshark解析pcapng文件，获取键盘数据包
-    tmpfile = NamedTemporaryFile(delete=False)
-    tmpfile.close()
+    try:
+        result = subprocess.run(
+            ['tshark', '-r', args.pcapng_file, '-T', 'fields', '-e', 'usbhid.data', '-e', 'usb.capdata'],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        print('Error: tshark not found in PATH', file=sys.stderr)
+        sys.exit(1)
 
-    command = "tshark -r %s -T fields -e usbhid.data -e usb.capdata > %s" % (
-        args.pcapng_file, tmpfile.name)
-    os.system(command)
+    if result.returncode != 0:
+        if result.stderr:
+            print(result.stderr, file=sys.stderr, end='')
+        sys.exit(result.returncode)
 
-    with open(tmpfile.name, 'r') as f:
-        lines = f.readlines()
-
-    os.unlink(tmpfile.name)
+    lines = result.stdout.splitlines()
 
     # 解析键盘数据包，获取输入字符
     text = ""
